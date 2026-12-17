@@ -69,6 +69,7 @@ All commands accept `--tts-dir PATH` (or the `TTS_DIR` environment variable) and
 id = "yellowscribe-11e"
 description = "Treat 11th-edition lists like 10th (fixes 'attempt to concatenate a nil value')"
 mod = 3137407072                      # Steam Workshop id (ForceOrg)
+mod_name = "ForceOrg"
 object = { guid = "46ccee", nickname = "Yellow Machine" }
 field = "LuaScript"                   # or "XmlUI"
 requires = []                         # ids that must be applied first
@@ -79,7 +80,7 @@ replace = "01.replace.lua"
 count = 1
 ```
 
-- `find`/`replace` files hold the exact text with `\n` line endings. The tool converts them to the target's line endings (ForceOrg uses `\r\n`) and JSON-escapes them before matching the raw file text.
+- `find`/`replace` files hold the text with `\n` line endings (one trailing newline is ignored). Matching tries `\r\n` and then `\n`. ForceOrg's script mixes the two, so a one-line anchor takes the ending of the line it sits on.
 - An insertion is a patch whose `replace` is the original anchor text with new code added before or after it.
 
 ## Applying a patch
@@ -87,7 +88,7 @@ count = 1
 1. Parse the Workshop file as JSON. If parsing fails, stop and leave the file untouched.
 2. Locate the object by `guid`, falling back to a unique `nickname` match. Locate the byte span of that object's `field` string inside the raw text. That span is the only text the enhancement may change.
 3. Check each `[[patch]]` within the span:
-   - `replace` text already present → already applied, skip it.
+   - `replace` text present → already applied, when `find` sits inside `replace` (an insertion) and no `find` remains outside it; otherwise only when `find` is gone entirely (so trimming and deletion patches aren't mistaken for applied).
    - `find` text present exactly `count` times → apply it.
    - otherwise → the mod has changed; the enhancement fails.
 4. Each enhancement is all or nothing. If any of its patches fails, none of its edits are kept.
@@ -102,6 +103,7 @@ Enhancements apply in dependency order (`requires`), then alphabetically by id. 
 - After writing, record the SHA-256 of the new file and the list of applied ids in `<file>.tts-enhance.json`.
 - `remove` restores `.orig` only when the current file's hash equals the recorded post-write hash. Then it deletes the state files.
 - If Steam updates the mod, the file's hash no longer matches, so `add` treats it as a fresh stock file: it takes a new backup and re-applies.
+- Backups and the state file are written atomically (temp file plus swap). `remove` checks the backup against its recorded SHA-256 first, and if it doesn't match it touches nothing and reports that the backup is corrupt.
 
 ## Finding the TTS data folder
 
@@ -120,6 +122,7 @@ Order of precedence:
 - Mod not downloaded: print "Subscribe to <mod>, load it once in TTS, then run again", skip that enhancement, and continue with the rest.
 - Never change TTS prefs, saves, or anything outside the target Workshop files. No network access.
 - Messages name the enhancement and give the next step.
+- Rewritten mod files keep their original permissions and are flushed to disk before being swapped in.
 
 ## Initial enhancements (from the 2026-12-17 session)
 
@@ -147,8 +150,7 @@ The patch text is taken from the stock ForceOrg file. On the maintainer's machin
   - `remove` restores; `remove` after a simulated Steam update does nothing
   - folder discovery against fake folder trees for each OS
 - Lint rule: inserted Lua in `enhancements/` must not use `match(`, `gsub(` or `gmatch(` (MoonSharp throws "pattern too complex").
-- Python mirror tests of the auto-assign matching rules (Wyches, Hellions, Mandrakes, Scourges, plurals).
-- CI (GitHub Actions, Ubuntu): run the tests, and run `luac -p` on each inserted Lua block that stands alone (such as the auto-assign functions).
+- CI (GitHub Actions on Ubuntu, Windows and macOS) runs the tests; on Ubuntu it also runs the real auto-assign Lua under Lua 5.2 against stubbed TTS APIs (`tests/lua/auto_assign_harness.lua`), which covers syntax and the matching rules.
 - Acceptance on the maintainer's machine: restore the stock file from `.bak-before-11e-patch`, run `make add`, and confirm that the resulting Yellow Machine script and XML equal today's hand-patched ones. Then check it in TTS.
 
 ## Public-repo hygiene
@@ -163,7 +165,7 @@ The patch text is taken from the stock ForceOrg file. On the maintainer's machin
 - **Windows needs Python installed.** A fuller version would ship a standalone `.exe` (for example PyInstaller) in GitHub Releases.
 - **No automatic updating of the tool itself.** Friends run `git pull`. A fuller version could check for a newer release on `add`.
 - **The permission-prompt reset from today is not included.** Changing TTS prefs is out of scope, and the README explains how to allow `yellowscribe.link` in TTS's Permissions tab instead.
-- **Lua is checked for syntax only (`luac -p`), not run under MoonSharp.** The real test is in TTS. A fuller version could run the scripts in MoonSharp itself in CI.
+- **Lua runs under standard Lua 5.2 in CI, not MoonSharp.** The real test is in TTS. A fuller version could run the scripts in MoonSharp itself in CI.
 
 ## Out of scope
 
