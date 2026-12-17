@@ -70,3 +70,30 @@ class EnhancementsTest(unittest.TestCase):
     def test_missing_folder(self):
         with self.assertRaises(ManifestError):
             load_all(self.root / "missing")
+
+    def write_manifest(self, eid, object_line, patches_block=True):
+        d = self.root / eid
+        d.mkdir()
+        (d / "01.find.txt").write_bytes(b"old\n")
+        (d / "01.replace.txt").write_bytes(b"new\n")
+        lines = [f'id = "{eid}"', 'description = "d"', "mod = 1", 'mod_name = "M"', object_line,
+                 'field = "LuaScript"', "requires = []"]
+        if patches_block:
+            lines += ["", "[[patch]]", 'find = "01.find.txt"', 'replace = "01.replace.txt"', "count = 1"]
+        (d / "manifest.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return d
+
+    def test_invalid_utf8_patch_file_is_manifest_error(self):
+        d = self.make("a", find=b"\xff\xfe bad")
+        with self.assertRaisesRegex(ManifestError, "patch 1"):
+            load_enhancement(d)
+
+    def test_missing_guid_is_manifest_error(self):
+        d = self.write_manifest("a", 'object = { nickname = "Yellow Machine" }')
+        with self.assertRaisesRegex(ManifestError, "guid"):
+            load_enhancement(d)
+
+    def test_no_patches_is_manifest_error(self):
+        d = self.write_manifest("a", 'object = { guid = "46ccee", nickname = "Yellow Machine" }', patches_block=False)
+        with self.assertRaisesRegex(ManifestError, "at least one"):
+            load_enhancement(d)

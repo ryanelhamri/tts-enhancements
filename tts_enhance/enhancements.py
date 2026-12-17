@@ -37,7 +37,7 @@ def load_enhancement(folder: Path) -> Enhancement:
     mpath = folder / "manifest.toml"
     try:
         m = tomllib.loads(mpath.read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError) as e:
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
         raise ManifestError(f"{mpath}: {e}") from e
 
     def need(key: str, typ: type):
@@ -53,15 +53,24 @@ def load_enhancement(folder: Path) -> Enhancement:
     if field not in FIELDS:
         raise ManifestError(f"{mpath}: field must be one of {sorted(FIELDS)}")
     obj = need("object", dict)
+    guid = obj.get("guid")
+    if not isinstance(guid, str) or not guid:
+        raise ManifestError(f"{mpath}: object.guid must be a non-empty string")
+    nickname = obj.get("nickname", "")
+    if not isinstance(nickname, str):
+        raise ManifestError(f"{mpath}: object.nickname must be a string")
     requires = m.get("requires", [])
     if not isinstance(requires, list) or not all(isinstance(r, str) for r in requires):
         raise ManifestError(f"{mpath}: 'requires' must be a list of ids")
+    raw_patches = m.get("patch", [])
+    if not isinstance(raw_patches, list) or not raw_patches:
+        raise ManifestError(f"{mpath}: at least one [[patch]] is required")
     patches = []
-    for i, p in enumerate(need("patch", list), 1):
+    for i, p in enumerate(raw_patches, 1):
         try:
             find = _read_patch_text(folder / p["find"])
             replace = _read_patch_text(folder / p["replace"])
-        except (KeyError, TypeError, OSError) as e:
+        except (KeyError, TypeError, OSError, UnicodeDecodeError) as e:
             raise ManifestError(f"{mpath}: patch {i} files: {e}") from e
         count = p.get("count", 1)
         if not find or find == replace or not isinstance(count, int) or isinstance(count, bool) or count < 1:
@@ -69,7 +78,7 @@ def load_enhancement(folder: Path) -> Enhancement:
         patches.append(Patch(find, replace, count))
     return Enhancement(
         id=eid, description=need("description", str), mod=need("mod", int), mod_name=need("mod_name", str),
-        guid=str(obj.get("guid", "")), nickname=str(obj.get("nickname", "")), field=field,
+        guid=guid, nickname=nickname, field=field,
         requires=tuple(requires), patches=tuple(patches))
 
 
