@@ -1,0 +1,1 @@
+    <VerticalLayout class="modelContainer" shadow="Black" childForceExpandWidth="false" preferredWidth="400" onClick="selectModelGroup" padding="10" color="White" onMouseEnter="showAssociatedModel" onMouseExit="hideAssociatedModel" />

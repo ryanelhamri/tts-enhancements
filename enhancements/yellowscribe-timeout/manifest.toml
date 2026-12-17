@@ -1,0 +1,12 @@
+id = "yellowscribe-timeout"
+description = "Wait 3 minutes (not 20 s) for yellowscribe.link, time to answer TTS 2.0's network prompt"
+mod = 3137407072
+mod_name = "ForceOrg"
+object = { guid = "46ccee", nickname = "Yellow Machine" }
+field = "LuaScript"
+requires = []
+
+[[patch]]
+find = "01.find.lua"
+replace = "01.replace.lua"
+count = 1

@@ -1,0 +1,27 @@
+id = "yellowscribe-tts2-window"
+description = "Show Yellowscribe's code box in TTS 2.0 (visibility fix) and route card clicks to the machine"
+mod = 3137407072
+mod_name = "ForceOrg"
+object = { guid = "46ccee", nickname = "Yellow Machine" }
+field = "XmlUI"
+requires = []
+
+[[patch]]
+find = "01.find.xml"
+replace = "01.replace.xml"
+count = 1
+
+[[patch]]
+find = "02.find.xml"
+replace = "02.replace.xml"
+count = 1
+
+[[patch]]
+find = "03.find.xml"
+replace = "03.replace.xml"
+count = 1
+
+[[patch]]
+find = "04.find.xml"
+replace = "04.replace.xml"
+count = 1

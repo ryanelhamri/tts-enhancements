@@ -1,0 +1,12 @@
+id = "yellowscribe-unselect-fix"
+description = "Clicking a pink card again unselects it, even before any model is linked"
+mod = 3137407072
+mod_name = "ForceOrg"
+object = { guid = "46ccee", nickname = "Yellow Machine" }
+field = "LuaScript"
+requires = []
+
+[[patch]]
+find = "01.find.lua"
+replace = "01.replace.lua"
+count = 1

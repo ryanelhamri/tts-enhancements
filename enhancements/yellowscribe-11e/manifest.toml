@@ -1,0 +1,17 @@
+id = "yellowscribe-11e"
+description = "11th-edition lists load like 10th (fixes 'attempt to concatenate a nil value')"
+mod = 3137407072
+mod_name = "ForceOrg"
+object = { guid = "46ccee", nickname = "Yellow Machine" }
+field = "LuaScript"
+requires = []
+
+[[patch]]
+find = "01.find.lua"
+replace = "01.replace.lua"
+count = 1
+
+[[patch]]
+find = "02.find.lua"
+replace = "02.replace.lua"
+count = 1

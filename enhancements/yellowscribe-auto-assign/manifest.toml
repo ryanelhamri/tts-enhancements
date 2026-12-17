@@ -1,0 +1,17 @@
+id = "yellowscribe-auto-assign"
+description = "Auto-assign button: links every card to a matching model on the table (one model per weapon profile)"
+mod = 3137407072
+mod_name = "ForceOrg"
+object = { guid = "46ccee", nickname = "Yellow Machine" }
+field = "LuaScript"
+requires = []
+
+[[patch]]
+find = "01.find.lua"
+replace = "01.replace.lua"
+count = 1
+
+[[patch]]
+find = "02.find.lua"
+replace = "02.replace.lua"
+count = 1
