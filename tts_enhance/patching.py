@@ -28,8 +28,12 @@ def _line_ending_after(text: str, index: int) -> str:
 def check_patch(target: str, patch: Patch) -> tuple[str, str | None, str | None]:
     """(status, find text as it appears in target, replace text in the same line-ending style)."""
     for nl in ("\r\n", "\n"):
+        f = patch.find.replace("\n", nl)
         r = patch.replace.replace("\n", nl)
-        if r in target and patch.find.replace("\n", nl) not in target.replace(r, ""):
+        if f in r:  # insertion: the replacement keeps the anchor, so look for it outside the new text
+            if r in target and f not in target.replace(r, "\0"):
+                return ALREADY, None, None
+        elif r in target and f not in target:  # trim, delete or swap
             return ALREADY, None, None
     for nl in ("\r\n", "\n"):
         f = patch.find.replace("\n", nl)

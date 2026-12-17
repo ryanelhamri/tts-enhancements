@@ -42,3 +42,18 @@ class PatchingTest(unittest.TestCase):
         p = Patch('<a visibility="hidden">', "<a>")
         self.assertEqual(check_patch('<a>\n<a visibility="hidden">', p)[0], PENDING)
 
+    def test_trimming_patch_is_pending_then_applies_then_already(self):
+        p = Patch("local x = 1 -- old", "local x = 1")
+        target = "a\nlocal x = 1 -- old\nb"
+        self.assertEqual(check_patch(target, p)[0], PENDING)
+        new, statuses = apply_patches(target, [p])
+        self.assertEqual(new, "a\nlocal x = 1\nb")
+        self.assertEqual(statuses, [PENDING])
+        self.assertEqual(apply_patches(new, [p]), (new, [ALREADY]))
+
+    def test_deletion_patch_removes_text_then_already(self):
+        p = Patch("REMOVE ME ", "")
+        new, statuses = apply_patches("keep REMOVE ME keep", [p])
+        self.assertEqual(new, "keep keep")
+        self.assertEqual(statuses, [PENDING])
+        self.assertEqual(apply_patches(new, [p]), (new, [ALREADY]))
