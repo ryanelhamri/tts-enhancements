@@ -1,7 +1,7 @@
 # TTS Enhancements — design
 
 Date: 2026-12-17
-Status: approved in conversation, awaiting spec review
+Status: approved; built on branch build-tool
 
 ## Goal
 
@@ -48,7 +48,8 @@ tts-enhancements/
       NN.replace.<ext>
   tests/
     fixtures/               # synthetic Workshop files (never real ForceOrg content)
-  .github/workflows/ci.yml  # Python tests + luac -p on inserted Lua
+    lua/                    # auto-assign harness run under Lua 5.2 in CI
+  .github/workflows/tests.yml  # Python tests on Ubuntu/Windows/macOS + Lua 5.2 harness on Ubuntu
   docs/superpowers/specs/
 ```
 
@@ -101,7 +102,7 @@ Enhancements apply in dependency order (`requires`), then alphabetically by id. 
 
 - Before the first change to a mod file, copy it to `<file>.tts-enhance.orig` and record its SHA-256.
 - After writing, record the SHA-256 of the new file and the list of applied ids in `<file>.tts-enhance.json`.
-- `remove` restores `.orig` only when the current file's hash equals the recorded post-write hash. Then it deletes the state files.
+- `remove` restores `.orig` only when the current file's hash equals the recorded post-write hash. Before that, it checks the backup's own SHA-256, as described in the atomic-write bullet below. Then it deletes the state files.
 - If Steam updates the mod, the file's hash no longer matches, so `add` treats it as a fresh stock file: it takes a new backup and re-applies.
 - Backups and the state file are written atomically (temp file plus swap). `remove` checks the backup against its recorded SHA-256 first, and if it doesn't match it touches nothing and reports that the backup is corrupt.
 
