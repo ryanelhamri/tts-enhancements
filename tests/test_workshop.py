@@ -1,4 +1,7 @@
 import json
+import os
+import stat
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -64,3 +67,12 @@ class WorkshopTest(unittest.TestCase):
     def test_invalid_json_is_reported(self):
         with self.assertRaisesRegex(WorkshopError, "half-downloaded"):
             parse('{"ObjectStates": [')
+
+    @unittest.skipIf(sys.platform == "win32", "POSIX permission bits")
+    def test_atomic_write_keeps_file_mode(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "m.json"
+            p.write_text("old", encoding="utf-8")
+            os.chmod(p, 0o644)
+            write_raw_atomic(p, mod_text())
+            self.assertEqual(stat.S_IMODE(p.stat().st_mode), 0o644)
