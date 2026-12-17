@@ -12,6 +12,7 @@ from pathlib import Path
 RESTORED = "restored"
 STEAM_REPLACED = "steam replaced"
 NOTHING = "nothing to undo"
+BACKUP_CORRUPT = "backup corrupt"
 
 
 def _orig(p: Path) -> Path:
@@ -37,8 +38,38 @@ def read_state(mod_path: Path) -> dict | None:
         return None
 
 
+def _temp_beside(dst: Path) -> str:
+    fd, tmp = tempfile.mkstemp(prefix=dst.name + ".", suffix=".tmp", dir=dst.parent)
+    os.close(fd)
+    return tmp
+
+
+def _unlink_quiet(p: str) -> None:
+    try:
+        os.unlink(p)
+    except FileNotFoundError:
+        pass
+
+
+def _atomic_copy(src: Path, dst: Path) -> None:
+    tmp = _temp_beside(dst)
+    try:
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dst)
+    except BaseException:
+        _unlink_quiet(tmp)
+        raise
+
+
 def _write_state(mod_path: Path, state: dict) -> None:
-    _state(mod_path).write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    dst = _state(mod_path)
+    tmp = _temp_beside(dst)
+    try:
+        Path(tmp).write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, dst)
+    except BaseException:
+        _unlink_quiet(tmp)
+        raise
 
 
 def is_our_output(mod_path: Path) -> bool:
@@ -52,7 +83,7 @@ def prepare_backup(mod_path: Path) -> None:
     otherwise (first run, or Steam updated the mod) saves the current file as the new stock copy."""
     if is_our_output(mod_path):
         return
-    shutil.copy2(mod_path, _orig(mod_path))
+    _atomic_copy(mod_path, _orig(mod_path))
     digest = sha256_file(mod_path)
     _write_state(mod_path, {"orig_sha256": digest, "written_sha256": digest, "applied": []})
 
@@ -73,14 +104,15 @@ def _cleanup(mod_path: Path) -> None:
 
 
 def restore(mod_path: Path) -> str:
-    if read_state(mod_path) is None:
+    st = read_state(mod_path)
+    if st is None:
         return NOTHING
     if not is_our_output(mod_path):
         _cleanup(mod_path)
         return STEAM_REPLACED
-    fd, tmp = tempfile.mkstemp(prefix=mod_path.name + ".", suffix=".tmp", dir=mod_path.parent)
-    os.close(fd)
-    shutil.copy2(_orig(mod_path), tmp)
-    os.replace(tmp, mod_path)
+    expected = st.get("orig_sha256")
+    if expected is not None and sha256_file(_orig(mod_path)) != expected:
+        return BACKUP_CORRUPT
+    _atomic_copy(_orig(mod_path), mod_path)
     _cleanup(mod_path)
     return RESTORED

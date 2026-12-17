@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tts_enhance.state import (NOTHING, RESTORED, STEAM_REPLACED, is_our_output, prepare_backup, read_state,
-                               record_write, restore)
+from tts_enhance.state import (BACKUP_CORRUPT, NOTHING, RESTORED, STEAM_REPLACED, is_our_output, prepare_backup,
+                               read_state, record_write, restore)
 
 
 class StateTest(unittest.TestCase):
@@ -60,6 +60,32 @@ class StateTest(unittest.TestCase):
         self.assertEqual(restore(self.p), STEAM_REPLACED)
         self.assertEqual(self.p.read_text(), "new stock from steam")
         self.assertFalse(self.orig().exists())
+
+    def test_restore_refuses_when_backup_was_altered(self):
+        prepare_backup(self.p)
+        self.ours("patched", ["a"])
+        self.orig().write_text("tampered")
+        self.assertEqual(restore(self.p), BACKUP_CORRUPT)
+        self.assertEqual(self.p.read_text(), "patched")
+        self.assertEqual(self.orig().read_text(), "tampered")
+        self.assertIsNotNone(read_state(self.p))
+
+    def test_no_temp_files_left_behind(self):
+        prepare_backup(self.p)
+        self.ours("patched", ["a"])
+        self.assertEqual(list(self.p.parent.glob("*.tmp")), [])
+        restore(self.p)
+        self.assertEqual(list(self.p.parent.glob("*.tmp")), [])
+
+    def test_bytes_preserved_exactly(self):
+        stock = "caf\u00e9\r\n".encode("utf-8")
+        self.p.write_bytes(stock)
+        prepare_backup(self.p)
+        self.assertEqual(self.orig().read_bytes(), stock)
+        self.p.write_bytes(b"patched\r\n")
+        record_write(self.p, ["a"])
+        self.assertEqual(restore(self.p), RESTORED)
+        self.assertEqual(self.p.read_bytes(), stock)
 
     def test_restore_without_state(self):
         self.assertEqual(restore(self.p), NOTHING)
