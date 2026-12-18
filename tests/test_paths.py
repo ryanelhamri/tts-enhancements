@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tts_enhance.paths import TTSDirError, resolve_tts_dir
 
@@ -95,3 +96,18 @@ class PathsTest(unittest.TestCase):
         (self.home / ".steam").mkdir()
         os.symlink(root, self.home / ".steam/steam")  # how Steam on Linux sets itself up
         self.assertEqual(resolve_tts_dir("linux", self.home, {}), d)
+
+    def test_unreadable_candidate_is_skipped(self):
+        d = make_tts(self.home / ".local/share/Tabletop Simulator")
+        blocked = self.home / ".var"
+        real_is_dir = Path.is_dir
+
+        def is_dir(path, *args, **kwargs):
+            if blocked in path.parents:
+                raise PermissionError(13, "Permission denied", str(path))
+            return real_is_dir(path, *args, **kwargs)
+        with mock.patch.object(Path, "is_dir", is_dir):
+            self.assertEqual(resolve_tts_dir("linux", self.home, {}), d)
+            d.joinpath("Mods", "Workshop").rmdir()
+            with self.assertRaisesRegex(TTSDirError, "Couldn't find"):
+                resolve_tts_dir("linux", self.home, {})

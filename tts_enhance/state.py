@@ -97,11 +97,19 @@ def prepare_backup(mod_path: Path, pending_sha256: str | None = None) -> None:
     Then records pending_sha256, the hash of what is about to be written, so a run cut short
     after the write still recognises the file as ours."""
     st = read_state(mod_path)
+    if st is None and _orig(mod_path).is_file():
+        raise BackupError(
+            f"found a backup copy ({_orig(mod_path)}) but its record is missing or unreadable, so nothing was "
+            f"changed. If {mod_path.name} is fresh from Steam, delete the backup copy and run add again; "
+            "otherwise unsubscribe and resubscribe to the mod in Steam first.")
     if _hash_is_ours(mod_path, st):
         if not _orig(mod_path).is_file():
             raise BackupError(
                 "the backup copy is missing and this file already has enhancements in it, so it can't serve "
                 f"as the stock copy. Delete {mod_path} and load the mod in TTS once, then run add again.")
+        # an earlier run may have been cut short after its write: promote what's on disk before
+        # pending_sha256 is overwritten, so the file stays recognised if this write fails too
+        st["written_sha256"] = sha256_file(mod_path)
     else:
         _atomic_copy(mod_path, _orig(mod_path))
         digest = sha256_file(mod_path)

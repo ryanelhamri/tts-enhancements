@@ -262,3 +262,11 @@ class CliTest(unittest.TestCase):
         recipe = makefile.split("\nremove:\n", 1)[1].splitlines()[0]
         self.assertIn("tts_enhance remove", recipe)
         self.assertNotIn("SEL", recipe)
+
+    def test_failed_swap_names_the_mod_not_the_temp_file(self):
+        err = PermissionError(13, "Permission denied", str(self.mod) + ".ab12.tmp", None, str(self.mod))
+        with mock.patch("tts_enhance.__main__.write_raw_atomic", side_effect=err):
+            code, out = self.cli("add")
+        self.assertEqual(code, 2, out)
+        self.assertIn(f"couldn't read or write {self.mod}: Permission denied.", out)
+        self.assertNotIn(".tmp", out)

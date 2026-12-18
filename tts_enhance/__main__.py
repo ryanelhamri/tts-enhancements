@@ -179,7 +179,8 @@ def cmd_remove(enhs, tts_dir: Path, out, selected: bool = False) -> int:
 
 
 def _io_error(ex: OSError) -> str:
-    return (f"couldn't read or write {ex.filename or 'a file'}: {ex.strerror or ex}. "
+    # a failed os.replace names the temp file first and the real file as filename2
+    return (f"couldn't read or write {ex.filename2 or ex.filename or 'a file'}: {ex.strerror or ex}. "
             "Close TTS, let Steam/OneDrive/antivirus finish with the file, then try again.")
 
 

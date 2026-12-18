@@ -86,7 +86,10 @@ def candidate_dirs(platform: str, home: Path, env: Mapping[str, str]) -> list[Pa
 
 
 def _has_workshop(d: Path) -> bool:
-    return (d / "Mods" / "Workshop").is_dir()
+    try:
+        return (d / "Mods" / "Workshop").is_dir()
+    except OSError:  # e.g. a parent folder we aren't allowed to look into
+        return False
 
 
 def resolve_tts_dir(platform: str, home: Path, env: Mapping[str, str],

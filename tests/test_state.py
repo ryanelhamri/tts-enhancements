@@ -142,3 +142,39 @@ class StateTest(unittest.TestCase):
         self.assertEqual(read_state(self.p)["applied"], [])
         self.assertEqual(restore(self.p), RESTORED)
         self.assertEqual(self.p.read_text(), "new stock from steam")
+
+    def test_two_interrupted_runs_in_a_row_still_count_as_ours(self):
+        prepare_backup(self.p, sha("patched"))
+        self.p.write_text("patched")  # run 1: write landed, record_write never ran
+        prepare_backup(self.p, sha("patched more"))  # run 2: the write then fails, file stays "patched"
+        self.assertEqual(read_state(self.p)["written_sha256"], sha("patched"))
+        self.assertEqual(restore(self.p), RESTORED)
+        self.assertEqual(self.p.read_bytes(), b"stock")
+
+    def test_backup_without_a_record_is_not_overwritten(self):
+        prepare_backup(self.p, sha("patched"))
+        self.ours("patched", ["a"])
+        self.p.with_name("1.json.tts-enhance.json").unlink()
+        with self.assertRaises(BackupError) as cm:
+            prepare_backup(self.p, sha("patched more"))
+        msg = str(cm.exception)
+        self.assertIn("found a backup copy", msg)
+        self.assertIn("1.json.tts-enhance.orig", msg)
+        self.assertIn("its record is missing or unreadable, so nothing was changed", msg)
+        self.assertEqual(self.orig().read_text(), "stock")
+
+    def test_backup_with_an_unreadable_record_is_not_overwritten(self):
+        prepare_backup(self.p, sha("patched"))
+        self.ours("patched", ["a"])
+        self.p.with_name("1.json.tts-enhance.json").write_text("{not json")
+        with self.assertRaises(BackupError):
+            prepare_backup(self.p, sha("patched more"))
+        self.assertEqual(self.orig().read_text(), "stock")
+
+    def test_restore_without_a_record_keeps_the_backup(self):
+        prepare_backup(self.p)
+        self.ours("patched", ["a"])
+        self.p.with_name("1.json.tts-enhance.json").unlink()
+        self.assertEqual(restore(self.p), NOTHING)
+        self.assertEqual(self.orig().read_text(), "stock")
+        self.assertEqual(self.p.read_text(), "patched")
