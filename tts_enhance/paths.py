@@ -73,8 +73,14 @@ def candidate_dirs(platform: str, home: Path, env: Mapping[str, str]) -> list[Pa
         for lib in steam_libraries(root):
             dirs.append(lib / "steamapps" / "common" / "Tabletop Simulator" / "Tabletop Simulator_Data")
     unique: list[Path] = []
+    seen: set[Path] = set()
     for d in dirs:
-        if d not in unique:
+        try:
+            key = d.resolve(strict=False)  # ~/.steam/steam is usually a symlink to ~/.local/share/Steam
+        except (OSError, RuntimeError):
+            key = d
+        if key not in seen:
+            seen.add(key)
             unique.append(d)
     return unique
 

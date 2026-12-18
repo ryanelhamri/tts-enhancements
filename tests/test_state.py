@@ -1,9 +1,14 @@
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
 
-from tts_enhance.state import (BACKUP_CORRUPT, NOTHING, RESTORED, STEAM_REPLACED, is_our_output, prepare_backup,
-                               read_state, record_write, restore)
+from tts_enhance.state import (BACKUP_CORRUPT, BACKUP_MISSING, NOTHING, RESTORED, STEAM_REPLACED, BackupError,
+                               is_our_output, prepare_backup, read_state, record_write, restore)
+
+
+def sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 class StateTest(unittest.TestCase):
@@ -89,3 +94,51 @@ class StateTest(unittest.TestCase):
 
     def test_restore_without_state(self):
         self.assertEqual(restore(self.p), NOTHING)
+
+    def test_crash_before_record_write_still_counts_as_ours(self):
+        prepare_backup(self.p, sha("patched"))
+        self.p.write_text("patched")  # the mod write landed, then the run died before record_write
+        self.assertEqual(read_state(self.p)["pending_sha256"], sha("patched"))
+        self.assertEqual(restore(self.p), RESTORED)
+        self.assertEqual(self.p.read_text(), "stock")
+
+    def test_crash_before_record_write_then_add_keeps_the_stock_backup(self):
+        prepare_backup(self.p, sha("patched"))
+        self.p.write_text("patched")
+        prepare_backup(self.p, sha("patched more"))
+        self.assertEqual(self.orig().read_text(), "stock")
+        self.p.write_text("patched more")
+        record_write(self.p, ["b"])
+        st = read_state(self.p)
+        self.assertEqual(st["written_sha256"], sha("patched more"))
+        self.assertNotIn("pending_sha256", st)
+        self.assertEqual(restore(self.p), RESTORED)
+        self.assertEqual(self.p.read_text(), "stock")
+
+    def test_missing_backup_refuses_to_back_up_our_own_output(self):
+        prepare_backup(self.p, sha("patched"))
+        self.ours("patched", ["a"])
+        self.orig().unlink()
+        with self.assertRaises(BackupError) as cm:
+            prepare_backup(self.p, sha("patched more"))
+        self.assertIn("the backup copy is missing and this file already has enhancements in it", str(cm.exception))
+        self.assertIn("1.json", str(cm.exception))
+        self.assertFalse(self.orig().exists())
+        self.assertEqual(self.p.read_text(), "patched")
+
+    def test_restore_with_missing_backup_deletes_nothing(self):
+        prepare_backup(self.p)
+        self.ours("patched", ["a"])
+        self.orig().unlink()
+        self.assertEqual(restore(self.p), BACKUP_MISSING)
+        self.assertEqual(self.p.read_text(), "patched")
+        self.assertIsNotNone(read_state(self.p))
+
+    def test_steam_update_after_a_pending_write_takes_a_fresh_backup(self):
+        prepare_backup(self.p, sha("patched"))
+        self.p.write_text("new stock from steam")
+        prepare_backup(self.p, sha("new patched"))
+        self.assertEqual(self.orig().read_text(), "new stock from steam")
+        self.assertEqual(read_state(self.p)["applied"], [])
+        self.assertEqual(restore(self.p), RESTORED)
+        self.assertEqual(self.p.read_text(), "new stock from steam")

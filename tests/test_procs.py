@@ -26,7 +26,10 @@ class ProcsTest(unittest.TestCase):
         self.assertFalse(tts_running("win32", run=run))
 
     def test_macos_pgrep(self):
-        self.assertTrue(tts_running("darwin", run=fake_run(returncode=0)[0]))
+        run, calls = fake_run(returncode=0)
+        self.assertTrue(tts_running("darwin", run=run))
+        # pgrep -x matches p_comm, which macOS cuts to 16 characters, so match the app path instead
+        self.assertEqual(calls[0], ["pgrep", "-f", "Tabletop Simulator.app/Contents/MacOS/"])
         self.assertFalse(tts_running("darwin", run=fake_run(returncode=1)[0]))
 
     def test_missing_tool_counts_as_not_running(self):

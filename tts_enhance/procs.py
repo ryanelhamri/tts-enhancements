@@ -16,7 +16,7 @@ def tts_running(platform: str = sys.platform, run=subprocess.run,
                     capture_output=True, text=True)
             return "tabletop simulator.exe" in (r.stdout or "").lower()
         if platform == "darwin":
-            r = run(["pgrep", "-x", "Tabletop Simulator"], capture_output=True, text=True)
+            r = run(["pgrep", "-f", "Tabletop Simulator.app/Contents/MacOS/"], capture_output=True, text=True)
             return r.returncode == 0
     except OSError:
         return False

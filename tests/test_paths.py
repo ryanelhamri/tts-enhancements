@@ -1,3 +1,5 @@
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -85,3 +87,11 @@ class PathsTest(unittest.TestCase):
         self.assertEqual(resolve_tts_dir("linux", self.home, {"TTS_DIR": str(d)}), d)
         with self.assertRaisesRegex(TTSDirError, "no Mods/Workshop"):
             resolve_tts_dir("linux", self.home, {}, explicit=str(self.home / "nope"))
+
+    @unittest.skipIf(sys.platform == "win32", "needs a symlink")
+    def test_symlinked_steam_root_is_one_folder(self):
+        root = self.home / ".local/share/Steam"
+        d = make_tts(root / "steamapps/common/Tabletop Simulator/Tabletop Simulator_Data")
+        (self.home / ".steam").mkdir()
+        os.symlink(root, self.home / ".steam/steam")  # how Steam on Linux sets itself up
+        self.assertEqual(resolve_tts_dir("linux", self.home, {}), d)

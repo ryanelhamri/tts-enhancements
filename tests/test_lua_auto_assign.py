@@ -13,7 +13,7 @@ class AutoAssignLuaTest(unittest.TestCase):
         lua = next((p for p in map(shutil.which, ("lua5.2", "lua5.3", "lua5.4", "lua")) if p), None)
         if lua is None:
             self.skipTest("no Lua interpreter installed (CI installs lua5.2)")
-        r = subprocess.run([lua, str(HARNESS), str(BLOCK)], capture_output=True, text=True)
+        r = subprocess.run([lua, str(HARNESS), str(BLOCK)], capture_output=True, text=True, timeout=120)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 

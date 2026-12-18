@@ -5,7 +5,9 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,8 +19,27 @@ class WorkshopError(Exception):
 
 
 def read_raw(path: Path) -> str:
-    with open(path, encoding="utf-8", newline="") as f:  # newline="" keeps \r\n exactly
-        return f.read()
+    try:
+        with open(path, encoding="utf-8", newline="") as f:  # newline="" keeps \r\n exactly
+            return f.read()
+    except UnicodeDecodeError as e:
+        raise WorkshopError(f"{path} isn't UTF-8 text, so it isn't a mod file this tool can edit. "
+                            "Load the mod in TTS once and try again.") from e
+
+
+def replace_with_retry(src, dst, platform: str | None = None, replace=os.replace, sleep=time.sleep,
+                       tries: int = 5, delay: float = 0.2) -> None:
+    """os.replace, but on Windows try again for a moment if another program (Steam, OneDrive,
+    antivirus) briefly has the file open."""
+    platform = platform or sys.platform
+    for attempt in range(1, tries + 1):
+        try:
+            replace(src, dst)
+            return
+        except PermissionError:
+            if platform != "win32" or attempt == tries:
+                raise
+            sleep(delay)
 
 
 def write_raw_atomic(path: Path, raw: str) -> None:
@@ -31,7 +52,7 @@ def write_raw_atomic(path: Path, raw: str) -> None:
             os.fsync(f.fileno())
         if path.exists():
             shutil.copymode(path, tmp)  # mkstemp makes 0600; keep the mod's own permissions
-        os.replace(tmp, path)
+        replace_with_retry(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

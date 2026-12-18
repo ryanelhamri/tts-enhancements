@@ -47,7 +47,7 @@ tts-enhancements/
       NN.find.<ext>
       NN.replace.<ext>
   tests/
-    fixtures/               # synthetic Workshop files (never real ForceOrg content)
+    fixtures.py             # synthetic Workshop files (never real ForceOrg content)
     lua/                    # auto-assign harness run under Lua 5.2 in CI
   .github/workflows/tests.yml  # Python tests on Ubuntu/Windows/macOS + Lua 5.2 harness on Ubuntu
   docs/superpowers/specs/
@@ -59,7 +59,7 @@ tts-enhancements/
 |---|---|
 | `add` | Apply every enhancement whose target mod is downloaded. `SKIP=a,b` and `ONLY=a,b` (Makefile) or `--skip`/`--only` (CLI). |
 | `status` | Per enhancement: applied, not applied, mod not downloaded, or no longer fits (mod changed). Exits non-zero on "no longer fits". |
-| `remove` | Restore each patched mod from its backup, but only if the file still matches what the tool last wrote. Otherwise report that Steam already replaced it. |
+| `remove` | Restore each patched mod from its backup, but only if the file still matches what the tool last wrote. Otherwise report that Steam already replaced it. It always restores the whole mod, undoing every enhancement in it; with `--only`/`--skip` it prints a note saying so (to drop one: `remove`, then `add --skip <id>`). The Makefile `remove` target doesn't pass `SKIP`/`ONLY`. |
 | `list` | Show ids and one-line descriptions. |
 
 All commands accept `--tts-dir PATH` (or the `TTS_DIR` environment variable) and `--force`, which skips the TTS-running check.
@@ -101,8 +101,10 @@ Enhancements apply in dependency order (`requires`), then alphabetically by id. 
 ## Backups and state
 
 - Before the first change to a mod file, copy it to `<file>.tts-enhance.orig` and record its SHA-256.
-- After writing, record the SHA-256 of the new file and the list of applied ids in `<file>.tts-enhance.json`.
-- `remove` restores `.orig` only when the current file's hash equals the recorded post-write hash. Before that, it checks the backup's own SHA-256, as described in the atomic-write bullet below. Then it deletes the state files.
+- Before each write, record the SHA-256 the new file will have as `pending_sha256` in `<file>.tts-enhance.json`. After writing, record the SHA-256 of the new file as `written_sha256`, drop `pending_sha256`, and record the list of applied ids.
+- The file counts as the tool's own output when its hash equals `written_sha256` or `pending_sha256`. The pending hash covers a run cut short between the mod write and the state update, so a later `add` keeps the stock backup and a later `remove` still restores it.
+- `remove` restores `.orig` only when the file is the tool's own output. Before that, it checks the backup's own SHA-256, as described in the atomic-write bullet below. Then it deletes the state files.
+- If the file is the tool's own output but `.orig` is missing, the tool refuses rather than guess: `add` won't take the patched file as a new stock copy, and tells the user to delete the mod file, load the mod in TTS once and run `add` again; `remove` reports that the backup is missing, deletes nothing and exits 1.
 - If Steam updates the mod, the file's hash no longer matches, so `add` treats it as a fresh stock file: it takes a new backup and re-applies.
 - Backups and the state file are written atomically (temp file plus swap). `remove` checks the backup against its recorded SHA-256 first, and if it doesn't match it touches nothing and reports that the backup is corrupt.
 
@@ -115,11 +117,13 @@ Order of precedence:
    - Windows: `%USERPROFILE%\Documents\My Games\Tabletop Simulator`, the OneDrive Documents equivalent, and `<library>\steamapps\common\Tabletop Simulator\Tabletop Simulator_Data` for each Steam library listed in `libraryfolders.vdf` (TTS's "Game Data" mod location).
    - macOS: `~/Library/Tabletop Simulator`
    - Linux: `~/.local/share/Tabletop Simulator`, `~/snap/steam/common/.local/share/Tabletop Simulator`, `~/.var/app/com.valvesoftware.Steam/.local/share/Tabletop Simulator`
-3. Keep only folders that contain `Mods/Workshop`. Prefer the one that has the target mod's `<id>.json`. If several still qualify, list them and ask for `TTS_DIR`.
+3. Drop candidates that resolve to the same folder (`~/.steam/steam` is usually a symlink to `~/.local/share/Steam`). Keep only folders that contain `Mods/Workshop`. Prefer the one that has the target mod's `<id>.json`. If several still qualify, list them and ask for `TTS_DIR`.
 
 ## Safety
 
-- Refuse to run while TTS is running. Windows: `tasklist`. macOS and Linux: running process executables or command lines that contain "Tabletop Simulator", excluding the tool's own process. `--force` overrides.
+- Refuse to run while TTS is running. Windows: `tasklist /FI "IMAGENAME eq Tabletop Simulator.exe"`. macOS: `pgrep -f "Tabletop Simulator.app/Contents/MacOS/"` (exit 0 means running; `pgrep -x` can't work because macOS cuts process names to 16 characters). Linux: any `/proc/<pid>/exe` whose basename starts with "Tabletop Simulator", excluding the tool's own process. `--force` overrides.
+- A file that can't be read or written (locked, no permission) stops the run with `couldn't read or write <file>: <reason>`, a hint to close TTS and let Steam/OneDrive/antivirus finish with the file, and exit 2. `status` reports an unreadable or invalid mod on its own line, exits 1 and carries on with the other mods. A mod file that isn't UTF-8 is reported as such, not as a traceback.
+- On Windows, swapping a temp file into place retries up to 5 times, 0.2 s apart, when another program briefly holds the file (`PermissionError`).
 - Mod not downloaded: print "Subscribe to <mod>, load it once in TTS, then run again", skip that enhancement, and continue with the rest.
 - Never change TTS prefs, saves, or anything outside the target Workshop files. No network access.
 - Messages name the enhancement and give the next step.

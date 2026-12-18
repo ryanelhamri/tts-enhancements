@@ -16,6 +16,10 @@ The first set improves the Yellowscribe army loader built into **ForceOrg**:
 
 You need **Python 3.11+** ([python.org](https://www.python.org/downloads/); on Windows tick *Add python.exe to PATH*) and **git**, or use GitHub's *Code → Download ZIP*.
 
+On macOS, `python3` may be older than 3.11 even after installing a newer one. If so, run `python3.12 -m tts_enhance add` or `make add PY=python3.12` (use whichever version you installed).
+
+Run it as your normal user, not as administrator or with `sudo`.
+
 ```
 git clone https://github.com/ryanelhamri/tts-enhancements.git
 cd tts-enhancements
@@ -38,10 +42,12 @@ When ForceOrg updates on Steam, run step 3 again.
 | Leave some out | `py -m tts_enhance add --skip yellowscribe-auto-assign` | `make add SKIP=yellowscribe-auto-assign` |
 | Only some | `py -m tts_enhance add --only yellowscribe-11e` | `make add ONLY=yellowscribe-11e` |
 | What's applied? | `py -m tts_enhance status` | `make status` |
-| Undo | `remove.bat` | `make remove` |
+| Undo (the whole mod) | `remove.bat` | `make remove` |
 | List | `py -m tts_enhance list` | `make list` |
 
-If TTS keeps its data somewhere unusual, set `TTS_DIR` to the folder that contains `Mods`, or pass `--tts-dir`.
+Undo restores the mod's original file, so it removes every enhancement for that mod. To drop just one, undo, then apply again leaving that one out (`--skip <id>` / `SKIP=<id>`).
+
+If TTS keeps its data somewhere unusual, set `TTS_DIR` to the folder that contains `Mods`, or pass `--tts-dir`. On Windows you can run `add.bat --tts-dir "D:\Games\Tabletop Simulator"` from a Command Prompt in this folder.
 
 ## Using it in TTS
 

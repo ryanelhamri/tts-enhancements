@@ -8,7 +8,17 @@ from pathlib import Path
 
 from tests.fixtures import MACHINE_LUA, mod, mod_text
 from tts_enhance.workshop import (WorkshopError, check_only_field_changed, find_object, locate_field,
-                                  parse, read_raw, replace_field, write_raw_atomic)
+                                  parse, read_raw, replace_field, replace_with_retry, write_raw_atomic)
+
+
+def flaky_replace(failures: int):
+    calls = []
+
+    def replace(src, dst):
+        calls.append((src, dst))
+        if len(calls) <= failures:
+            raise PermissionError(13, "Access is denied", str(dst))
+    return replace, calls
 
 
 class WorkshopTest(unittest.TestCase):
@@ -76,3 +86,32 @@ class WorkshopTest(unittest.TestCase):
             os.chmod(p, 0o644)
             write_raw_atomic(p, mod_text())
             self.assertEqual(stat.S_IMODE(p.stat().st_mode), 0o644)
+
+    def test_non_utf8_file_is_a_clean_error(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "m.json"
+            p.write_bytes(b'{"ObjectStates": [], "x": "\xff\xfe"}')
+            with self.assertRaises(WorkshopError) as cm:
+                read_raw(p)
+            self.assertIn("isn't UTF-8 text", str(cm.exception))
+
+    def test_replace_retries_on_windows_until_it_works(self):
+        replace, calls = flaky_replace(2)
+        sleeps = []
+        replace_with_retry("a.tmp", "a", platform="win32", replace=replace, sleep=sleeps.append)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(sleeps, [0.2, 0.2])
+
+    def test_replace_gives_up_after_five_tries(self):
+        replace, calls = flaky_replace(99)
+        sleeps = []
+        with self.assertRaises(PermissionError):
+            replace_with_retry("a.tmp", "a", platform="win32", replace=replace, sleep=sleeps.append)
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(len(sleeps), 4)
+
+    def test_replace_does_not_retry_off_windows(self):
+        replace, calls = flaky_replace(1)
+        with self.assertRaises(PermissionError):
+            replace_with_retry("a.tmp", "a", platform="linux", replace=replace, sleep=lambda s: None)
+        self.assertEqual(len(calls), 1)
